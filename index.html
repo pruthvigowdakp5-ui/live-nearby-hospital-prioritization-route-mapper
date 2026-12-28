@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Live Nearby Hospital Prioritization & Route Mapper</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-2: #273449;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding: 24px;
+    }
+
+    .container { max-width: 1200px; margin: 0 auto; }
+
+    header {
+      margin-bottom: 20px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    header h1 { font-size: 1.6rem; color: var(--accent); }
+    header p { color: var(--muted); font-size: 0.92rem; }
+
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+    }
+
+    .card h2 { font-size: 1rem; margin-bottom: 10px; }
+
+    .coord-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    label { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 4px; }
+
+    input {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 0.9rem;
+    }
+
+    .btn {
+      width: 100%;
+      padding: 10px;
+      border: none;
+      border-radius: 8px;
+      font-weight: 700;
+      cursor: pointer;
+      font-size: 0.9rem;
+    }
+
+    .btn-gps { background: var(--surface-2); color: var(--accent); border: 1px solid var(--accent); }
+    .btn-primary { background: var(--accent); color: #0f172a; margin-top: 10px; }
+
+    .severity-buttons {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .sev-btn {
+      padding: 10px 8px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .sev-btn.active[data-sev="1"] { background: rgba(34,197,94,0.2); border-color: var(--green); color: var(--green); }
+    .sev-btn.active[data-sev="2"] { background: rgba(245,158,11,0.2); border-color: var(--amber); color: var(--amber); }
+    .sev-btn.active[data-sev="3"] { background: rgba(239,68,68,0.2); border-color: var(--red); color: var(--red); }
+
+    .main-grid {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 20px;
+    }
+
+    @media (max-width: 920px) { .main-grid { grid-template-columns: 1fr; } }
+
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-size: 0.78rem; text-transform: uppercase; }
+
+    tr.hospital-row { cursor: pointer; }
+    tr.hospital-row:hover { background: var(--surface-2); }
+    tr.hospital-row.selected { background: rgba(56,189,248,0.12); }
+
+    .badge { padding: 2px 8px; border-radius: 999px; font-size: 0.78rem; font-weight: 700; }
+    .badge-top { background: rgba(34,197,94,0.2); color: var(--green); }
+    .badge-normal { background: var(--surface-2); color: var(--muted); }
+    .score-val { font-weight: 700; color: var(--accent); }
+
+    .route-box {
+      background: var(--surface-2);
+      border-radius: 8px;
+      padding: 12px;
+      margin-bottom: 12px;
+      font-size: 0.9rem;
+    }
+
+    svg {
+      width: 100%;
+      height: auto;
+      background: #0b1220;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+    }
+
+    .status-text { font-size: 0.8rem; color: var(--muted); margin-top: 6px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Live Nearby Hospital Prioritization &amp; Route Mapper</h1>
+      <p>Pure C backend (Haversine + Priority Scoring) with Live Browser Geolocation</p>
+    </header>
+
+    <section class="controls">
+      <div class="card">
+        <h2>1. Your Live Location</h2>
+        <div class="coord-row">
+          <div>
+            <label for="latInput">Latitude</label>
+            <input id="latInput" type="number" step="0.0001" value="12.9716" />
+          </div>
+          <div>
+            <label for="lonInput">Longitude</label>
+            <input id="lonInput" type="number" step="0.0001" value="77.5946" />
+          </div>
+        </div>
+        <button class="btn btn-gps" id="gpsBtn">Use My Live GPS Location</button>
+        <div class="status-text" id="gpsStatus">Click above to detect your live location.</div>
+      </div>
+
+      <div class="card">
+        <h2>2. Emergency Severity</h2>
+        <label>Select Triage Level</label>
+        <div class="severity-buttons">
+          <button class="sev-btn" data-sev="1">1. Minor</button>
+          <button class="sev-btn active" data-sev="2">2. Moderate</button>
+          <button class="sev-btn" data-sev="3">3. Critical</button>
+        </div>
+        <button class="btn btn-primary" id="findBtn">Find Best Hospital &amp; Route</button>
+      </div>
+    </section>
+
+    <section class="main-grid">
+      <div class="card">
+        <h2>Ranked Hospitals (Click any row to view route)</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Rank</th>
+              <th>Hospital</th>
+              <th>Dist</th>
+              <th>Beds</th>
+              <th>Trauma</th>
+              <th>D / B / T</th>
+              <th>Score</th>
+            </tr>
+          </thead>
+          <tbody id="rankingBody"></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h2>Live Route Map</h2>
+        <div class="route-box" id="routeSummary">Loading...</div>
+        <svg id="mapSvg" viewBox="0 0 520 340"></svg>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    let severity = 2;
+    let lastData = null;
+    let selectedId = null;
+
+    const SAMPLE_HOSPITALS = [
+      { id: 1, name: "City General Hospital",     lat: 12.9716, lon: 77.5946, beds: 12, trauma: 5 },
+      { id: 2, name: "Eastside Urgent Care",      lat: 12.9784, lon: 77.6408, beds:  8, trauma: 2 },
+      { id: 3, name: "Westbrook Medical Center",  lat: 12.9610, lon: 77.5500, beds:  5, trauma: 4 },
+      { id: 4, name: "Southbridge Trauma Clinic", lat: 12.9352, lon: 77.6245, beds:  3, trauma: 5 },
+      { id: 5, name: "Riverfront Community Hosp", lat: 12.9900, lon: 77.5700, beds: 15, trauma: 3 },
+      { id: 6, name: "Hilltop Memorial",          lat: 12.9500, lon: 77.6100, beds:  0, trauma: 4 }
+    ];
+
+    function haversineKm(lat1, lon1, lat2, lon2) {
+      const toRad = d => d * (Math.PI / 180);
+      const dLat = toRad(lat2 - lat1), dLon = toRad(lon2 - lon1);
+      const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+      return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function computeLocalFallback(lat, lon, sev) {
+      const hospitals = SAMPLE_HOSPITALS.map(h => {
+        const distanceKm = haversineKm(lat, lon, h.lat, h.lon);
+        const estMinutes = (distanceKm / 35) * 60;
+        const distScore = Math.max(0, 40 - distanceKm * 2.5);
+        const bedScore = h.beds <= 0 ? 0 : Math.min(25, h.beds * 2.5);
+        let traumaScore = sev === 1 ? 15 + h.trauma * 4 : sev === 2 ? h.trauma * 6 - (h.trauma < 3 ? 10 : 0) : h.trauma * 7 - (h.trauma < 4 ? 15 : 0);
+        traumaScore = Math.max(0, traumaScore);
+        return { ...h, distanceKm, estMinutes, distScore, bedScore, traumaScore, priorityScore: distScore + bedScore + traumaScore };
+      }).sort((a, b) => b.priorityScore - a.priorityScore)
+        .map((h, i) => ({ ...h, rank: i + 1 }));
+      return { user: { lat, lon, severity: sev }, hospitals };
+    }
+
+    async function loadFromC() {
+      const lat = parseFloat(document.getElementById("latInput").value) || 12.9716;
+      const lon = parseFloat(document.getElementById("lonInput").value) || 77.5946;
+      try {
+        if (!window.location.protocol.startsWith("http")) throw new Error("file");
+        const res = await fetch(`/api/route?lat=${lat}&lon=${lon}&severity=${severity}`);
+        if (!res.ok) throw new Error("http");
+        lastData = await res.json();
+      } catch {
+        lastData = computeLocalFallback(lat, lon, severity);
+      }
+      if (!selectedId && lastData.hospitals.length > 0) {
+        selectedId = lastData.hospitals[0].id;
+      }
+      render();
+    }
+
+    function render() {
+      if (!lastData) return;
+      const tbody = document.getElementById("rankingBody");
+      tbody.innerHTML = "";
+
+      lastData.hospitals.forEach((h, idx) => {
+        const tr = document.createElement("tr");
+        tr.className = "hospital-row" + (h.id === selectedId ? " selected" : "");
+        tr.innerHTML = `
+          <td><span class="badge ${idx === 0 ? "badge-top" : "badge-normal"}">#${h.rank}</span></td>
+          <td>${h.name}</td>
+          <td>${h.distanceKm.toFixed(2)} km</td>
+          <td>${h.beds}</td>
+          <td>${h.trauma}/5</td>
+          <td>${h.distScore.toFixed(0)} / ${h.bedScore.toFixed(0)} / ${h.traumaScore.toFixed(0)}</td>
+          <td class="score-val">${h.priorityScore.toFixed(1)}</td>
+        `;
+        tr.addEventListener("click", () => {
+          selectedId = h.id;
+          render();
+        });
+        tbody.appendChild(tr);
+      });
+
+      const target = lastData.hospitals.find(h => h.id === selectedId) || lastData.hospitals[0];
+      document.getElementById("routeSummary").innerHTML = `
+        <div><strong>Recommended / Selected:</strong> ${target.name}</div>
+        <div><strong>Distance:</strong> ${target.distanceKm.toFixed(2)} km &nbsp;|&nbsp; <strong>Est. Time:</strong> ${target.estMinutes.toFixed(1)} min</div>
+      `;
+
+      renderMap(lastData.user, lastData.hospitals, target);
+    }
+
+    function renderMap(user, hospitals, target) {
+      const svg = document.getElementById("mapSvg");
+      svg.innerHTML = "";
+
+      const allLats = [user.lat, ...hospitals.map(h => h.lat)];
+      const allLons = [user.lon, ...hospitals.map(h => h.lon)];
+      const minLat = Math.min(...allLats), maxLat = Math.max(...allLats);
+      const minLon = Math.min(...allLons), maxLon = Math.max(...allLons);
+
+      const pad = 45;
+      const W = 520, H = 340;
+      const toX = lon => pad + ((lon - minLon) / (maxLon - minLon || 0.01)) * (W - 2 * pad);
+      const toY = lat => H - pad - ((lat - minLat) / (maxLat - minLat || 0.01)) * (H - 2 * pad);
+
+      const ux = toX(user.lon), uy = toY(user.lat);
+      const tx = toX(target.lon), ty = toY(target.lat);
+
+      // Route line
+      const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+      line.setAttribute("x1", ux); line.setAttribute("y1", uy);
+      line.setAttribute("x2", tx); line.setAttribute("y2", ty);
+      line.setAttribute("stroke", "#22c55e");
+      line.setAttribute("stroke-width", "3");
+      line.setAttribute("stroke-dasharray", "6 4");
+      svg.appendChild(line);
+
+      // Hospitals
+      hospitals.forEach(h => {
+        const hx = toX(h.lon), hy = toY(h.lat);
+        const c = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+        c.setAttribute("cx", hx); c.setAttribute("cy", hy);
+        c.setAttribute("r", h.id === target.id ? "9" : "6");
+        c.setAttribute("fill", h.id === target.id ? "#22c55e" : "#64748b");
+        svg.appendChild(c);
+
+        const t = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        t.setAttribute("x", hx); t.setAttribute("y", hy - 12);
+        t.setAttribute("fill", "#e2e8f0"); t.setAttribute("font-size", "10");
+        t.setAttribute("text-anchor", "middle");
+        t.textContent = h.name.split(" ")[0];
+        svg.appendChild(t);
+      });
+
+      // User location
+      const uc = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+      uc.setAttribute("cx", ux); uc.setAttribute("cy", uy);
+      uc.setAttribute("r", "9"); uc.setAttribute("fill", "#38bdf8");
+      svg.appendChild(uc);
+
+      const ut = document.createElementNS("http://www.w3.org/2000/svg", "text");
+      ut.setAttribute("x", ux); ut.setAttribute("y", uy + 20);
+      ut.setAttribute("fill", "#38bdf8"); ut.setAttribute("font-size", "11");
+      ut.setAttribute("font-weight", "bold"); ut.setAttribute("text-anchor", "middle");
+      ut.textContent = "YOU";
+      svg.appendChild(ut);
+    }
+
+    document.getElementById("gpsBtn").addEventListener("click", () => {
+      const status = document.getElementById("gpsStatus");
+      if (!navigator.geolocation) {
+        status.textContent = "Geolocation is not supported by your browser.";
+        return;
+      }
+      status.textContent = "Detecting live GPS location...";
+      navigator.geolocation.getCurrentPosition(
+        pos => {
+          document.getElementById("latInput").value = pos.coords.latitude.toFixed(6);
+          document.getElementById("lonInput").value = pos.coords.longitude.toFixed(6);
+          status.textContent = "Live GPS location updated!";
+          selectedId = null;
+          loadFromC();
+        },
+        () => {
+          status.textContent = "Location permission denied. Using manual coordinates.";
+        }
+      );
+    });
+
+    document.querySelectorAll(".sev-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".sev-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        severity = Number(btn.dataset.sev);
+        selectedId = null;
+        loadFromC();
+      });
+    });
+
+    document.getElementById("findBtn").addEventListener("click", () => {
+      selectedId = null;
+      loadFromC();
+    });
+
+    loadFromC();
+  </script>
+</body>
+</html>
